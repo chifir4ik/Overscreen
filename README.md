@@ -1,3 +1,5 @@
+<img width="1920" height="1080" alt="image_2026-11-27_05-11-29" src="https://github.com/user-attachments/assets/ea026213-db99-4ca1-bc58-6e91cf66dff1" />
+
 # Overscreen
 
 Показывает окно твоего браузера (YouTube, аниме, что угодно) прямо в Minecraft: в окне мода, на HUD и экраном, который летает в мире.
