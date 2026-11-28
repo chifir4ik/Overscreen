@@ -84,3 +84,4 @@
 - Захват работает пока картинку где-то показывают (окно, HUD или мир); иначе поток засыпает и не грузит процессор.
 - Если окно браузера целиком перекрыто, он иногда перестаёт рисовать. Firefox: `about:config` → `widget.windows.window_occlusion_tracking.enabled = false`; Chrome: ярлык с `--disable-features=CalculateNativeWinOcclusion`.
 - Звук играет сам браузер; громкость в моде не регулируется.
+
