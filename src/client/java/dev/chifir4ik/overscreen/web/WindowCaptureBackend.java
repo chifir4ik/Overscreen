@@ -280,7 +280,7 @@ public final class WindowCaptureBackend {
 		try {
 			boolean ok = Mac.realInput(macId(), macPid, a[0], a[1], b[0], b[1], button, lines);
 			lastClick = "настоящий " + (lines != 0 ? "скролл" : "клик") + ": экран " + (int) a[0] + "," + (int) a[1] + " · "
-				+ (ok ? "попал в окно" : "МИМО: сверху окно другой программы");
+				+ (ok ? "попал в окно" : "МИМО: сверху окно другой программы, клик не отправлен");
 		} catch (InterruptedException ignored) {
 		} finally {
 			if (oldPause != null) pauseOnLostFocus(oldPause);

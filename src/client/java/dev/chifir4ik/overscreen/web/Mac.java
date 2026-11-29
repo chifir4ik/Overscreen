@@ -220,12 +220,14 @@ public final class Mac {
 
 	/** Keys reach a background window. vk = Windows virtual key (the backend's common language). */
 	static void key(int pid, int vk, boolean down) {
+		if (pid <= 0) return;                                               // no captured app: never fall back to the global event stream
 		int kc = keycode(vk);
 		if (kc >= 0) post(pid, CG.I.CGEventCreateKeyboardEvent(null, (short) kc, down));
 	}
 
 	/** One typed character, independent of the keyboard layout. */
 	static void text(int pid, char c) {
+		if (pid <= 0) return;
 		for (boolean down : new boolean[] { true, false }) {
 			Pointer e = CG.I.CGEventCreateKeyboardEvent(null, (short) 0, down);
 			CG.I.CGEventKeyboardSetUnicodeString(e, 1, new char[] { c });
@@ -272,6 +274,7 @@ public final class Mac {
 		boolean ok = false;
 		for (int i = 0; i < 40 && !(ok = topAt(ax, ay) == id); i++) Thread.sleep(25);   // up to 1 s: a switch of Spaces is animated
 		try {
+			if (!ok) return false;                                          // another window covers the spot: do not click into it
 			CG.I.CGWarpMouseCursorPosition(new Point.ByValue(ax, ay));
 			Thread.sleep(25);
 			if (lines != 0) {
