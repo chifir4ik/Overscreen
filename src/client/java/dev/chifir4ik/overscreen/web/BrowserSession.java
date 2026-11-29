@@ -22,7 +22,7 @@ public final class BrowserSession {
 
 	/** Starts capturing the top-most browser window. */
 	public boolean openWindowCapture() {
-		if (!WindowCaptureBackend.supported()) { error = "Захват окна работает только в Windows"; return false; }
+		if (!WindowCaptureBackend.supported()) { error = "Захват окна работает только в Windows и macOS"; return false; }
 		try { if (win == null) win = new WindowCaptureBackend(); }
 		catch (Throwable t) { error = "Захват окна недоступен: " + t; return false; }
 		error = ""; opened = true;

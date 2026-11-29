@@ -5,6 +5,7 @@ import dev.chifir4ik.overscreen.compat.Gfx;
 import dev.chifir4ik.overscreen.config.Config;
 import dev.chifir4ik.overscreen.hud.WorldPlayer;
 import dev.chifir4ik.overscreen.web.BrowserSession;
+import dev.chifir4ik.overscreen.web.Mac;
 import dev.chifir4ik.overscreen.web.WindowCaptureBackend;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.sdl.SDLScancode;
@@ -25,6 +26,10 @@ public final class MainScreen extends BaseScreen {
 	private final BrowserSession session = BrowserSession.get();
 	private final List<Widget> widgets = new ArrayList<>();
 	private final List<Widget> playback = new ArrayList<>();   // shown only while a window is captured
+	private final List<Widget> macButtons = new ArrayList<>(); // on the "macOS access" panel
+	private boolean macHelp = Mac.IS && !Mac.missing().isEmpty();   // opens by itself while a permission is missing
+	private String macMissing = "", macLauncher = "";
+	private long macCheckNs;
 	private double vx, vy, vw, vh;                            // video area (exact, so small buttons can be hit)
 	private double u0, v0 = 0, u1 = 1, v1 = 1;                // visible part of the frame (zoom)
 	private double zoom = 1, cu = 0.5, cv = 0.5;              // zoom factor and the centre of the visible part
@@ -35,7 +40,7 @@ public final class MainScreen extends BaseScreen {
 	private int dragBtn;
 	private double panX, panY;
 
-	public MainScreen() { super("Overscreen"); }
+	public MainScreen() { super("Overscreen"); if (Mac.IS) macLauncher = Mac.launcher(); }
 
 	private void setFull(boolean f) { full = f; fullNs = System.nanoTime(); }
 
@@ -46,7 +51,14 @@ public final class MainScreen extends BaseScreen {
 		widgets.add(new Widget.Button("Захват окна", true, session::openWindowCapture).bounds(PAD, PAD, 112, BAR));
 		widgets.add(new Widget.Button("Другое окно", false, session::nextWindow).bounds(PAD + 118, PAD, 112, BAR));
 		widgets.add(new Widget.Button("На весь экран", false, () -> { if (session.isOpen()) setFull(true); }).bounds(PAD + 236, PAD, 124, BAR));
-		if (W >= 620) widgets.add(new Widget.Button("Угол экрана", false, () -> Minecraft.getInstance().gui.setScreen(new WorldAdjustScreen(this))).hint("Крутить, наклонять и двигать экран в мире мышью. Клавиша U.").bounds(PAD + 366, PAD, 100, BAR));
+		if (W >= (Mac.IS ? 690 : 620)) widgets.add(new Widget.Button("Угол экрана", false, () -> Minecraft.getInstance().gui.setScreen(new WorldAdjustScreen(this))).hint("Крутить, наклонять и двигать экран в мире мышью. Клавиша U.").bounds(PAD + 366, PAD, 100, BAR));
+		if (Mac.IS) widgets.add(new Widget.Button("Доступ macOS", !Mac.missing().isEmpty(), () -> macHelp = !macHelp)
+			.hint("Как разрешить моду видеть окна и кликать в них").bounds(W - PAD - 96 - 6 - 100, PAD, 100, BAR));
+		macButtons.clear();
+		int pw = Math.min(W - PAD * 2, 480), px = (W - pw) / 2, py = PAD + BAR + 16 + 14 + 11 * 9 + 10, bw = (pw - 24 - 8) / 3;
+		macButtons.add(new Widget.Button("«Запись экрана»", true, () -> Mac.openSettings("Privacy_ScreenCapture")).bounds(px + 12, py, bw, BAR));
+		macButtons.add(new Widget.Button("«Универс. доступ»", true, () -> Mac.openSettings("Privacy_Accessibility")).bounds(px + 12 + bw + 4, py, bw, BAR));
+		macButtons.add(new Widget.Button("Закрыть", false, () -> macHelp = false).bounds(px + 12 + (bw + 4) * 2, py, bw, BAR));
 		widgets.add(new Widget.Button("Настройки", false, () -> Minecraft.getInstance().gui.setScreen(new SettingsScreen(this))).bounds(W - PAD - 96, PAD, 96, BAR));
 
 		int gap = 4;
@@ -133,12 +145,37 @@ public final class MainScreen extends BaseScreen {
 		}
 		for (Widget w : widgets) w.render(g, mx, my);
 		if (session.isOpen()) for (Widget w : playback) w.render(g, mx, my);
+		if (macHelp) drawMacHelp(g, mx, my);
 		if (!session.error().isEmpty()) g.text(session.error(), PAD, H - 10, Theme.WARN);
 		else if (session.isOpen() && session.backend() != null && session.backend().slow()) {
 			String m = "Браузер отдаёт кадр " + session.backend().captureMs() + " мс (это ~" + Math.max(1, 1000 / Math.max(1, session.backend().captureMs()))
 				+ " fps). Видео идёт через оверлей: отключи в браузере аппаратные оверлеи (см. README), или нажми «Захват окна» ещё раз.";
 			g.text(m, PAD, (int) (vy + vh) + 4, Theme.WARN);
 		}
+	}
+
+	/** How to give the launcher the two macOS permissions (button "Доступ macOS"). */
+	private void drawMacHelp(Gfx g, int mx, int my) {
+		long now = System.nanoTime();
+		if (now - macCheckNs > 1_000_000_000L) { macMissing = Mac.missing(); macCheckNs = now; }   // turns green right after the switch is flipped
+		int W = this.width, pw = Math.min(W - PAD * 2, 480), px = (W - pw) / 2, py = PAD + BAR + 16;
+		String app = macLauncher.isEmpty() ? "своему лаунчеру" : "приложению «" + macLauncher + "»";
+		String[] l = {
+			"macOS пускает к чужим окнам только с разрешения. Его выдают",
+			"не Minecraft, а программе, которой ты запускаешь игру: своему",
+			"лаунчеру (или Терминалу, если запускаешь из него).",
+			"Сейчас игру запустил: " + (macLauncher.isEmpty() ? "не удалось определить" : "«" + macLauncher + "»"),
+			"1. Открой «Запись экрана» и включи там " + app + ".",
+			"   Нет в списке? Нажми + и выбери его в «Программах».",
+			"2. То же в «Универсальном доступе» (клики и клавиши).",
+			"3. Закрой лаунчер полностью (Cmd+Q) вместе с игрой и запусти снова.",
+			macMissing.isEmpty() ? "Всё выдано, можно жать «Захват окна»" : "Не хватает: " + macMissing,
+		};
+		g.panel(px, py, pw, 14 + 11 * l.length + 10 + BAR + 10, Theme.PANEL, Config.get().rounded);
+		g.text("Доступ для macOS", px + 12, py + 6, Theme.TEXT);
+		for (int i = 0; i < l.length; i++)
+			g.text(l[i], px + 12, py + 20 + 11 * i, i == l.length - 1 ? (macMissing.isEmpty() ? Theme.OK : Theme.WARN) : i == 3 ? Theme.TEXT : Theme.MUTED);
+		for (Widget w : macButtons) w.render(g, mx, my);
 	}
 
 	/** Click diagnostics (Settings > Clicks): a cross where the last click was sent, and the numbers behind it. */
@@ -162,6 +199,7 @@ public final class MainScreen extends BaseScreen {
 
 	@Override protected void mouseDown(double x, double y, int button) {
 		if (!full) for (Widget w : widgets) if (w.click(x, y, button)) return;
+		if (macHelp && !full) { for (Widget w : macButtons) if (w.click(x, y, button)) return; return; }   // the panel covers the picture
 		if (session.isOpen()) {
 			if (!full) for (Widget w : playback) if (w.click(x, y, button)) return;
 			if (inVideo(x, y)) {
@@ -173,6 +211,7 @@ public final class MainScreen extends BaseScreen {
 	}
 	@Override protected void mouseUp(double x, double y, int button) {
 		for (Widget w : widgets) w.release();
+		for (Widget w : macButtons) w.release();
 		panning = false;
 		if (dragVideo) { dragVideo = false; session.mouse(2, nx(x), ny(y), dragBtn); }
 	}

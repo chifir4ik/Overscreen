@@ -20,9 +20,9 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Shows ANY already open window (Firefox, Chrome, Edge, a player...) inside the game.
- * Windows only. Uses PrintWindow(PW_RENDERFULLCONTENT), which works even when the window is behind Minecraft
- * (but not when it is minimized). The window is still played/decoded by its own program, so codecs and DRM are not an issue.
- * Mouse and keyboard are forwarded to the window with PostMessage (best effort).
+ * Windows: PrintWindow(PW_RENDERFULLCONTENT), which works even when the window is behind Minecraft (but not when it is minimized).
+ * macOS: CGWindowListCreateImage, same rules (see {@link Mac}). The window is still played/decoded by its own program, so codecs
+ * and DRM are not an issue. Mouse and keyboard are forwarded to the window with PostMessage / CGEventPostToPid (best effort).
  */
 public final class WindowCaptureBackend {
 	public record Win(Pointer hwnd, String title, String cls, int w, int h, boolean browser) { }
@@ -39,11 +39,12 @@ public final class WindowCaptureBackend {
 	private volatile boolean clicking;                    // a real click is in progress: do not capture the window while it is hidden/blinking
 	private volatile long usedNs = System.nanoTime();   // last time somebody drew the picture (capture sleeps when nobody does)
 
-	public static boolean supported() { return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win"); }
+	public static boolean supported() { return Mac.IS || System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win"); }
 
 	// ---------------------------------------------------------------- window list
 
 	public static List<Win> listWindows() {
+		if (Mac.IS) return Mac.listWindows();
 		List<Win> out = new ArrayList<>();
 		long me = ProcessHandle.current().pid();
 		Win32.EnumProc proc = (hwnd, data) -> {
@@ -82,9 +83,12 @@ public final class WindowCaptureBackend {
 		
 	/** "window:auto" picks the top-most browser window; "window:next" cycles through all candidate windows. */
 	public void load(String what) {
-		if (!supported()) { status = "Захват окна работает только в Windows"; return; }
+		if (!supported()) { status = "Захват окна работает только в Windows и macOS"; return; }
 		List<Win> l;
-		try { l = listWindows(); } catch (Throwable t) { status = "Ошибка JNA: " + t; return; }
+		try {
+			if (Mac.IS) { String need = Mac.permissions(); if (!need.isEmpty()) { status = need; return; } }   // without them every title is empty
+			l = listWindows();
+		} catch (Throwable t) { status = "Ошибка JNA: " + t; return; }
 		if (l.isEmpty()) { status = "Нет подходящих окон: открой браузер (не сворачивай)"; return; }
 		Win pick;
 		if ("window:next".equals(what)) { cycle = (cycle + 1) % l.size(); pick = l.get(cycle); }
@@ -96,7 +100,11 @@ public final class WindowCaptureBackend {
 		stopWorker();
 		target = w.hwnd(); title = w.title(); hasFrame = false; stop = false; touch();
 		status = "Захват: " + shorten(w.title());
-		Thread t = new Thread(this::run, "overscreen-wincap");
+		if (Mac.IS) {
+			Mac.Info i = Mac.info(macId());
+			macPid = i == null ? 0 : i.pid();
+		}
+		Thread t = new Thread(Mac.IS ? this::runMac : this::run, "overscreen-wincap");
 		t.setDaemon(true);
 		worker = t;
 		t.start();
@@ -139,8 +147,8 @@ public final class WindowCaptureBackend {
 		Pointer screenDc = u.GetDC(null);
 		Pointer memDc = gdi.CreateCompatibleDC(screenDc);
 		Pointer dib = null, oldBmp = null, bits = null;
-		int dibW = 0, dibH = 0, black = 0;
-		int[] ints = new int[0], row = new int[0];
+		int dibW = 0, dibH = 0;
+		int[] ints = new int[0];
 		int slowStreak = 0; boolean resetDone = false; double avgMs = 0;
 		try {
 			while (!stop) {
@@ -180,26 +188,7 @@ public final class WindowCaptureBackend {
 				} else { slowStreak = 0; if (avgMs < 150) resetDone = false; }
 				if (!printed) { Thread.sleep(50); continue; }
 				bits.read(0, ints, 0, ints.length);
-
-				int step = Math.max(1, (int) Math.ceil(cw / 1920.0));                  // keep textures <= ~1920 wide
-				int ow = cw / step, oh = ch / step;
-				byte[] out = surface.takeSpare(ow * oh * 4);                           // reuse the buffer the renderer is done with
-				if (out == null) out = new byte[ow * oh * 4];
-				if (row.length != ow) row = new int[ow];
-				java.nio.IntBuffer ob = java.nio.ByteBuffer.wrap(out).order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer();
-				boolean any = false;
-				for (int y = 0; y < oh; y++) {
-					int src = (offY + y * step) * ww + offX;
-					for (int x = 0; x < ow; x++, src += step) {
-						int px = ints[src];                                            // BGRA in memory = 0xAARRGGBB, wanted RGBA = 0xAABBGGRR
-						row[x] = (px & 0xFF00FF00) | ((px >> 16) & 0xFF) | ((px & 0xFF) << 16) | 0xFF000000;
-						if ((px & 0xFFFFFF) != 0) any = true;
-					}
-					ob.put(row, 0, ow);
-				}
-				surface.offerOwned(out, ow, oh);
-				if (!hasFrame) hasFrame = true;
-				if (!any) { if (++black == 60) status = "Чёрный кадр: окно перекрыто/DRM? попробуй другое окно"; } else black = 0;
+				publish(ints, ww, offX, offY, cw, ch);
 
 				long fpsMs = 1000L / Math.max(5, Math.min(60, Config.get().fps));
 				long spent = (System.nanoTime() - t0) / 1_000_000;
@@ -212,6 +201,107 @@ public final class WindowCaptureBackend {
 		} finally {
 			try { if (dib != null) { gdi.SelectObject(memDc, oldBmp); gdi.DeleteObject(dib); } gdi.DeleteDC(memDc); u.ReleaseDC(null, screenDc); } catch (Throwable ignored) { }
 		}
+	}
+
+	private int black;
+	private int[] row = new int[0];
+
+	/** BGRA pixels (0xAARRGGBB ints, stride = ints per row) of the client area at offX, offY -> the surface as RGBA. */
+	private void publish(int[] ints, int stride, int offX, int offY, int cw, int ch) {
+		int step = Math.max(1, (int) Math.ceil(cw / 1920.0));                  // keep textures <= ~1920 wide
+		int ow = cw / step, oh = ch / step;
+		byte[] out = surface.takeSpare(ow * oh * 4);                           // reuse the buffer the renderer is done with
+		if (out == null) out = new byte[ow * oh * 4];
+		if (row.length != ow) row = new int[ow];
+		java.nio.IntBuffer ob = java.nio.ByteBuffer.wrap(out).order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer();
+		boolean any = false;
+		for (int y = 0; y < oh; y++) {
+			int src = (offY + y * step) * stride + offX;
+			for (int x = 0; x < ow; x++, src += step) {
+				int px = ints[src];                                            // BGRA in memory = 0xAARRGGBB, wanted RGBA = 0xAABBGGRR
+				row[x] = (px & 0xFF00FF00) | ((px >> 16) & 0xFF) | ((px & 0xFF) << 16) | 0xFF000000;
+				if ((px & 0xFFFFFF) != 0) any = true;
+			}
+			ob.put(row, 0, ow);
+		}
+		surface.offerOwned(out, ow, oh);
+		if (!hasFrame) hasFrame = true;
+		if (!any) { if (++black == 60) status = "Чёрный кадр: окно перекрыто/DRM? попробуй другое окно"; } else black = 0;
+	}
+
+	// ---------------------------------------------------------------- macOS capture loop
+
+	private volatile int macPid;
+	private int macId() { Pointer t = target; return t == null ? 0 : (int) Pointer.nativeValue(t); }
+
+	private void runMac() {
+		int id = macId();
+		int[] ints = new int[0], size = new int[3];
+		double avgMs = 0;
+		try {
+			while (!stop) {
+				long t0 = System.nanoTime();
+				if (t0 - usedNs > 1_500_000_000L) { Thread.sleep(100); continue; }   // nothing shows the picture: do not burn CPU
+				if (clicking) { Thread.sleep(20); continue; }
+				Mac.Info i = Mac.info(id);
+				if (i == null) { status = "Окно закрыто"; hasFrame = false; Thread.sleep(300); continue; }
+				if (!i.onscreen()) { status = "Окно свёрнуто или на другом столе: верни его (можно под Minecraft)"; Thread.sleep(250); continue; }
+				clientW = Math.max(1, (int) i.w()); clientH = Math.max(1, (int) i.h());   // points: what clicks use
+				int[] got = Mac.capture(id, ints, size);
+				avgMs = avgMs == 0 ? (System.nanoTime() - t0) / 1.0e6 : avgMs * 0.8 + (System.nanoTime() - t0) / 1.0e6 * 0.2;
+				captureMs = (int) avgMs;
+				if (got == null) { Thread.sleep(50); continue; }
+				ints = got;
+				publish(ints, size[2], 0, 0, size[0], size[1]);
+
+				long fpsMs = 1000L / Math.max(5, Math.min(60, Config.get().fps));
+				long spent = (System.nanoTime() - t0) / 1_000_000;
+				if (spent < fpsMs) Thread.sleep(fpsMs - spent);
+			}
+		} catch (InterruptedException ignored) {
+		} catch (Throwable t) {
+			status = "Ошибка захвата: " + t.getClass().getSimpleName() + " " + t.getMessage();
+			System.out.println("[Overscreen/wincap] " + t);
+		}
+	}
+
+	/** Picture position -> global screen point of the captured Mac window. */
+	private double[] macPoint(double nx, double ny) {
+		Mac.Info i = Mac.info(macId());
+		return i == null ? null : new double[] { i.x() + bx(nx), i.y() + by(ny) };
+	}
+
+	private void macReal(double nx1, double ny1, double nx2, double ny2, int button, int lines) {
+		double[] a = macPoint(nx1, ny1), b = macPoint(nx2, ny2);
+		if (a == null || b == null || macPid == 0) return;
+		clicking = true;
+		Boolean oldPause = pauseOnLostFocus(null);
+		pauseOnLostFocus(Boolean.FALSE);                                    // the game must not open its pause menu because focus left for a moment
+		try {
+			boolean ok = Mac.realInput(macId(), macPid, a[0], a[1], b[0], b[1], button, lines);
+			lastClick = "настоящий " + (lines != 0 ? "скролл" : "клик") + ": экран " + (int) a[0] + "," + (int) a[1] + " · "
+				+ (ok ? "попал в окно" : "МИМО: сверху окно другой программы");
+		} catch (InterruptedException ignored) {
+		} finally {
+			if (oldPause != null) pauseOnLostFocus(oldPause);
+			clicking = false;
+		}
+	}
+
+	private void macMouse(int type, double nx, double ny, int button) {
+		boolean real = Config.get().clickMode == Config.CLICK_REAL;
+		if (type == 1) {
+			lastNx = nx; lastNy = ny;
+			pressed = true; downNx = nx; downNy = ny; downButton = button;
+		} else if (type == 2 && pressed) {
+			pressed = false;
+			if (real) macReal(downNx, downNy, nx, ny, downButton, 0);
+			else {
+				double[] p = macPoint(nx, ny);
+				if (p != null) Mac.postClick(macPid, p[0], p[1], button);
+				lastClick = "фоновый клик (браузеры на Mac его обычно не принимают)";
+			}
+		}                                                                   // moves: Mac windows ignore a posted hover anyway
 	}
 
 	// ---------------------------------------------------------------- input
@@ -300,6 +390,7 @@ public final class WindowCaptureBackend {
 	}
 
 	private void mouseNow(int type, double nx, double ny, int button) {
+		if (Mac.IS) { macMouse(type, nx, ny, button); return; }
 		Hit h = hit(nx, ny); if (h == null) return;
 		int down, up, mask;
 		switch (button) {
@@ -466,6 +557,11 @@ public final class WindowCaptureBackend {
 		double d; double nx, ny;
 		synchronized (wheelLock) { d = wheelPend; wheelPend = 0; nx = wheelNx; ny = wheelNy; wheelQueued = false; }
 		if (Math.abs(d) < 1e-6) return;
+		if (Mac.IS) {
+			int lines = (int) Math.round(d * 3 * Config.get().scrollSpeed / 5.0);   // same amount as below: 120 = one notch = 3 lines
+			macReal(nx, ny, nx, ny, 0, lines == 0 ? (d > 0 ? 1 : -1) : lines);
+			return;
+		}
 		Win32.User32 u = Win32.User32.I;
 		Pointer top = target;
 		if (top == null || !u.IsWindow(top) || u.IsIconic(top)) return;
@@ -503,9 +599,9 @@ public final class WindowCaptureBackend {
 	}
 
 	private void wheelNow(double nx, double ny, double delta) {
-		Hit h = hit(nx, ny); if (h == null) return;
-		Win32.User32 u = Win32.User32.I;
-		switch (Config.get().scrollMode) {
+		Hit h = Mac.IS ? null : hit(nx, ny); if (h == null && !Mac.IS) return;
+		Win32.User32 u = Mac.IS ? null : Win32.User32.I;
+		switch (Mac.IS ? Config.SCROLL_KEYS : Config.get().scrollMode) {      // Mac: no wheel/scrollbar messages, arrow keys work in background
 			case Config.SCROLL_WHEEL_MSG -> {
 				u.PostMessageW(h.hwnd(), 0x200, 0, xy(h.x(), h.y()));
 				int[] sp = {bx(nx), by(ny)};
@@ -528,11 +624,16 @@ public final class WindowCaptureBackend {
 
 	// ---- keyboard
 
-	public void key(KeyEvent e, boolean down) { int vk = vk(e.key()); post(() -> postKey(vk, down)); }
+	public void key(KeyEvent e, boolean down) {
+		int vk = vk(e.key());
+		if (Mac.IS && Mac.textKey(vk)) return;                             // Mac: their text comes through typed(), whatever the layout
+		post(() -> postKey(vk, down));
+	}
 
 	public void typed(CharacterEvent e) {
 		int cp = e.codepoint();
 		if (cp > 0xFFFF) return;
+		if (Mac.IS) { if (cp >= 32) post(() -> Mac.text(macPid, (char) cp)); return; }
 		post(() -> { if (target != null) Win32.User32.I.PostMessageW(deepFocus(), 0x102, cp, 1); });
 	}
 
@@ -540,6 +641,7 @@ public final class WindowCaptureBackend {
 
 	private void postKey(int vk, boolean down) {
 		if (vk <= 0 || target == null) return;
+		if (Mac.IS) { Mac.key(macPid, vk, down); return; }
 		boolean ext = vk >= 33 && vk <= 40 || vk == 46;
 		long lp = 1L | (ext ? 1L << 24 : 0) | (down ? 0 : (1L << 30) | (1L << 31));
 		Win32.User32.I.PostMessageW(deepFocus(), down ? 0x100 : 0x101, vk, lp);
