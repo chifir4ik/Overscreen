@@ -84,11 +84,12 @@ public final class Mac {
 	}
 
 	private static final int UTF8 = 0x08000100;
-	private static Pointer cfs(String s) { return CF.I.CFStringCreateWithCString(null, s, UTF8); }   // kept for the whole run: constant keys
+	// class init must not touch JNA off a Mac: MainScreen reads Mac.IS on every OS, and these fields live in the same <clinit>
+	private static Pointer cfs(String s) { return IS ? CF.I.CFStringCreateWithCString(null, s, UTF8) : null; }   // kept for the whole run: constant keys
 	private static final Pointer K_ID = cfs("kCGWindowNumber"), K_PID = cfs("kCGWindowOwnerPID"), K_OWNER = cfs("kCGWindowOwnerName"),
 		K_NAME = cfs("kCGWindowName"), K_LAYER = cfs("kCGWindowLayer"), K_BOUNDS = cfs("kCGWindowBounds"), K_ONSCREEN = cfs("kCGWindowIsOnscreen"),
 		K_FRONTMOST = cfs("AXFrontmost");
-	private static final Pointer TRUE = NativeLibrary.getInstance("CoreFoundation").getGlobalVariableAddress("kCFBooleanTrue").getPointer(0);
+	private static final Pointer TRUE = IS ? NativeLibrary.getInstance("CoreFoundation").getGlobalVariableAddress("kCFBooleanTrue").getPointer(0) : null;
 
 	private static String str(Pointer p) {
 		if (p == null) return "";
