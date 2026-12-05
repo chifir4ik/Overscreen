@@ -1,0 +1,7 @@
+name: OverscreenShare
+version: '${version}'
+main: dev.chifir4ik.overscreen.share.OverscreenSharePlugin
+api-version: '1.20'
+description: Lets Overscreen players show their captured window to each other, like a Discord demo inside the game.
+authors: [chifir4ik]
+folia-supported: false

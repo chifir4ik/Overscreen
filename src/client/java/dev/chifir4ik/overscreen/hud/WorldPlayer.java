@@ -7,6 +7,8 @@ import dev.chifir4ik.overscreen.compat.Keys;
 import dev.chifir4ik.overscreen.config.Config;
 import dev.chifir4ik.overscreen.play.CursorTexture;
 import dev.chifir4ik.overscreen.play.SolidTexture;
+import dev.chifir4ik.overscreen.play.VideoSurface;
+import dev.chifir4ik.overscreen.share.Share;
 import dev.chifir4ik.overscreen.ui.Theme;
 import dev.chifir4ik.overscreen.web.BrowserSession;
 import dev.chifir4ik.overscreen.web.WindowCaptureBackend;
@@ -236,15 +238,21 @@ public final class WorldPlayer {
 		BrowserSession s = BrowserSession.get();
 		if (mc.player == null || pose == null || out == null) { placed = false; appear = 0; lastPlayer = null; return; }
 
-		boolean want = c.worldEnabled && s.isOpen();
+		boolean want = (c.worldEnabled && s.isOpen()) || Share.get().viewing();
 		if (!c.animations) appear = want ? 1f : 0f;
 		else appear += (want ? 1f : -1.4f) * dt / 0.7f;                     // fly-in 0.7 s, fly-out a bit faster
 		appear = Math.max(0f, Math.min(1f, appear));
 		if (appear <= 0f) { if (c.worldFollow) placed = false; return; }
 
-		WindowCaptureBackend win = s.backend();
-		if (win == null) return;
-		win.touch();
+		VideoSurface src;
+		if (Share.get().viewing()) {
+			src = Share.get().surface();                       // чужой экран из «демки» вместо локального захвата
+		} else {
+			WindowCaptureBackend win = s.backend();
+			if (win == null) return;
+			win.touch();
+			src = win.surface();
+		}
 
 		Vec3 cam = camera(mc);
 		float partial = CameraPos.partial();
@@ -303,9 +311,9 @@ public final class WorldPlayer {
 
 		float alpha = Math.min(1f, a * 1.6f) * c.worldOpacity / 100f;
 
-		Identifier tex = win.surface().worldTexture();
+		Identifier tex = src.worldTexture();
 		if (tex == null) return;                                                             // no frame yet
-		float aspect = win.surface().aspect();
+		float aspect = src.aspect();
 		float hw = c.worldSize / 2f * grow, hh = hw / aspect;
 
 		// ---- orientation: facing + yaw offset, then tilt, then roll
@@ -373,7 +381,7 @@ public final class WorldPlayer {
 			});
 		}
 		pose.popPose();
-		crosshair(mc);
+		if (!Share.get().viewing()) crosshair(mc);   // чужой экран: прицел не управляет им
 	}
 
 	// ------------------------------------------------------------------------------------------------ geometry helpers

@@ -225,6 +225,7 @@ public final class WindowCaptureBackend {
 			ob.put(row, 0, ow);
 		}
 		surface.offerOwned(out, ow, oh);
+		dev.chifir4ik.overscreen.share.Share.get().onLocalFrame(out, ow, oh);
 		if (!hasFrame) hasFrame = true;
 		if (!any) { if (++black == 60) status = "Чёрный кадр: окно перекрыто/DRM? попробуй другое окно"; } else black = 0;
 	}

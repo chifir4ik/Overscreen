@@ -9,5 +9,6 @@
 	"key.overscreen.play_pause": "Play / Pause",
 	"key.overscreen.click_aim": "Click the world screen (hold while aiming with the crosshair)",
 	"key.overscreen.scroll_up": "Scroll up the screen under the crosshair",
-	"key.overscreen.scroll_down": "Scroll down the screen under the crosshair"
+	"key.overscreen.scroll_down": "Scroll down the screen under the crosshair",
+	"key.overscreen.watch": "Watch another player\u2019s screen / stop watching"
 }

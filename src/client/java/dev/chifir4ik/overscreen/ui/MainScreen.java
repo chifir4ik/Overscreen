@@ -4,6 +4,7 @@ import dev.chifir4ik.overscreen.compat.BaseScreen;
 import dev.chifir4ik.overscreen.compat.Gfx;
 import dev.chifir4ik.overscreen.config.Config;
 import dev.chifir4ik.overscreen.hud.WorldPlayer;
+import dev.chifir4ik.overscreen.share.Share;
 import dev.chifir4ik.overscreen.web.BrowserSession;
 import dev.chifir4ik.overscreen.web.Mac;
 import dev.chifir4ik.overscreen.web.WindowCaptureBackend;
@@ -63,7 +64,7 @@ public final class MainScreen extends BaseScreen {
 
 		int gap = 4;
 		int leftW = 40 + gap + 104 + gap + 40 + 10 + 30 + gap + 52 + gap + 30;
-		int rightW = 130 + gap + 104 + gap + 88;
+		int rightW = 130 + gap + 104 + gap + 88 + gap + 104;
 		two = leftW + rightW + PAD * 2 + 12 > W;
 		int rowR = H - PAD - BAR;                       // right group (output switches), always on the lowest row
 		int rowL = two ? rowR - BAR - gap : rowR;       // left group (playback + zoom)
@@ -85,7 +86,10 @@ public final class MainScreen extends BaseScreen {
 		rx -= 104 + gap;
 		Widget hud = new Widget.Button(() -> Config.get().hudEnabled ? "HUD: вкл" : "HUD: выкл", false,
 			() -> { Config c = Config.get(); c.hudEnabled = !c.hudEnabled; Config.save(); }).bounds(rx - 88, rowR, 88, BAR);
-		widgets.add(hud); widgets.add(world); widgets.add(pin);
+		rx -= 88 + gap;
+		Widget show = new Widget.Button(() -> Share.get().broadcasting() ? "Показ: вкл" : "Показать всем", false, Share.get()::toggleBroadcast)
+			.hint("«Демка в дискорде» в игре: игроки с модом смогут смотреть твой экран (клавиша V у них).").bounds(rx - 104, rowR, 104, BAR);
+		widgets.add(show); widgets.add(hud); widgets.add(world); widgets.add(pin);
 	}
 
 	private void layout() {

@@ -8,8 +8,11 @@
 		"chifir4ik"
 	],
 	"license": "MIT",
-	"environment": "client",
+	"environment": "*",
 	"entrypoints": {
+		"main": [
+			"dev.chifir4ik.overscreen.OverscreenServer"
+		],
 		"client": [
 			"dev.chifir4ik.overscreen.OverscreenClient"
 		]

@@ -20,6 +20,7 @@ public final class Keys {
 	public static final KeyMapping CLICK_AIM = make("key.overscreen.click_aim", InputConstants.KEY_X);
 	public static final KeyMapping SCROLL_UP = make("key.overscreen.scroll_up", InputConstants.KEY_PAGEUP);
 	public static final KeyMapping SCROLL_DOWN = make("key.overscreen.scroll_down", InputConstants.KEY_PAGEDOWN);
+	public static final KeyMapping WATCH = make("key.overscreen.watch", InputConstants.KEY_V);
 
 	private static KeyMapping make(String id, int key) {
 		return KeyMappingHelper.registerKeyMapping(new KeyMapping(id, key, CATEGORY));

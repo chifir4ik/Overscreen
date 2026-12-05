@@ -9,5 +9,6 @@
 	"key.overscreen.play_pause": "Пауза / Воспроизведение",
 	"key.overscreen.click_aim": "Клик по экрану в мире (держать, целясь прицелом)",
 	"key.overscreen.scroll_up": "Прокрутка вверх экрана под прицелом",
-	"key.overscreen.scroll_down": "Прокрутка вниз экрана под прицелом"
+	"key.overscreen.scroll_down": "Прокрутка вниз экрана под прицелом",
+	"key.overscreen.watch": "Смотреть показ экрана другого игрока / перестать"
 }
