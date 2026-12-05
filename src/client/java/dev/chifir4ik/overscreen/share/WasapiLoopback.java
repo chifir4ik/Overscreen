@@ -48,7 +48,7 @@ public final class WasapiLoopback {
 	private static final int CLSCTX_ALL = 0x17, LOOPBACK = 0x00020000;
 	// слоты vtable: первые 3 — IUnknown
 	private static final int SLOT_INIT = 3, SLOT_MIXFORMAT = 8, SLOT_START = 10, SLOT_STOP = 11, SLOT_GETSERVICE = 14;
-	private static final int SLOT_GET_ENDPOINT = 4, SLOT_ACTIVATE = 3;
+	private static final int SLOT_GET_ENDPOINT = 4, SLOT_ACTIVATE = 3, SLOT_ENUM_ENDPOINTS = 3, SLOT_COUNT = 3, SLOT_ITEM = 4;
 	private static final int SLOT_NEXT_SIZE = 3, SLOT_GET_BUFFER = 4, SLOT_RELEASE = 5;
 
 	private volatile String status = "";
@@ -79,12 +79,17 @@ public final class WasapiLoopback {
 		Pointer enumerator = null, device = null, client = null, capture = null;
 		try {
 			int hr = Ole.I.CoInitializeEx(null, 0);
-			if (hr < 0 && hr != 1) throw fail("COM " + Integer.toHexString(hr));
+			if (hr < 0 && hr != 1 && hr != 0x80010106) throw fail("COM " + Integer.toHexString(hr));   // CHANGED_MODE — уже настроен, ок
 			PointerByReference r = new PointerByReference();
 			if (Ole.I.CoCreateInstance(CLSID_MMDEVICE_ENUMERATOR, null, CLSCTX_ALL, IID_IMMDEVICE_ENUMERATOR, r) < 0) throw fail("нет аудио-устройств");
 			enumerator = r.getValue();
-			if (invoke(enumerator, SLOT_GET_ENDPOINT, enumerator, 0, 0, r) < 0) throw fail("нет устройства вывода");
-			device = r.getValue();
+			int hrDev = 0;
+			for (int role = 0; role < 3 && device == null; role++) {          // eConsole, eMultimedia, eCommunications
+				hrDev = invoke(enumerator, SLOT_GET_ENDPOINT, enumerator, 0, role, r);
+				if (hrDev >= 0) device = r.getValue();
+			}
+			if (device == null) device = firstActive(enumerator, r);          // запасной путь: первое активное устройство вывода
+			if (device == null) throw fail("нет устройства вывода (" + Integer.toHexString(hrDev) + ")");
 			if (invoke(device, SLOT_ACTIVATE, device, IID_IAUDIO_CLIENT, CLSCTX_ALL, null, r) < 0) throw fail("WASAPI недоступен");
 			client = r.getValue();
 			PointerByReference fr = new PointerByReference();
@@ -151,6 +156,21 @@ public final class WasapiLoopback {
 		} finally {
 			running = false;
 		}
+	}
+
+	/** Первое активное устройство вывода из списка (если дефолт взять не удалось). */
+	private static Pointer firstActive(Pointer enumerator, PointerByReference r) {
+		try {
+			if (invoke(enumerator, SLOT_ENUM_ENDPOINTS, enumerator, 0, 1, r) < 0) return null;   // eRender, DEVICE_STATE_ACTIVE
+			Pointer col = r.getValue();
+			int[] n = new int[1];
+			if (invoke(col, SLOT_COUNT, col, n) < 0) return null;
+			for (int i = 0; i < n[0]; i++) {
+				PointerByReference d = new PointerByReference();
+				if (invoke(col, SLOT_ITEM, col, i, d) >= 0 && d.getValue() != null) return d.getValue();
+			}
+		} catch (Throwable ignored) { }
+		return null;
 	}
 
 	private static RuntimeException fail(String s) { return new RuntimeException(s); }
