@@ -28,9 +28,11 @@ public final class Share {
 	private static final Share INSTANCE = new Share();
 	public static Share get() { return INSTANCE; }
 
-	private static final int SHARE_FPS = 12;          // частота кадров потока зрителям
-	private static final int SHARE_W = 1024;          // ширина потока (высота по пропорции)
-	private static final float JPEG_Q = 0.6f;
+	private static final int SHARE_FPS = 30;          // частота кадров потока зрителям
+	private static final int SHARE_W = 1280;          // ширина потока (высота по пропорции)
+	private static final float JPEG_Q_MAX = 0.62f, JPEG_Q_MIN = 0.3f;   // качество адаптивное, см. encode()
+	/** Целевой бюджет кадра: ~60 КБ * 30 fps ≈ 1.8 МБ/с + 96 КБ/с звука. Выше — качество плавно падает. */
+	private static final int FRAME_BUDGET = 60_000;
 
 	private final VideoSurface remote = new VideoSurface();
 	private final ExecutorService enc = single("overscreen-share-enc");
@@ -45,7 +47,10 @@ public final class Share {
 	private volatile String note = "";                // короткая подсказка (в HUD на пару секунд)
 	private volatile long noteNs;
 	private volatile long lastFrameNs;
+	private volatile float jpegQ = JPEG_Q_MAX;
 	private int stream;
+	private final WasapiLoopback audio = new WasapiLoopback();
+	private final AudioOut out = new AudioOut();
 
 	private Share() { }
 
@@ -66,6 +71,8 @@ public final class Share {
 		watching = null; watchingName = "";
 		note = ""; noteNs = 0;
 		remote.clear();
+		audio.stop();
+		out.stop();
 		if (ClientPlayNetworking.canSend(SharePayload.TYPE)) send(ShareProto.hello());
 	}
 
@@ -77,6 +84,7 @@ public final class Share {
 		if (broadcasting) {
 			broadcasting = false;
 			send(ShareProto.stop());
+			audio.stop();
 			note("Показ остановлен");
 			return;
 		}
@@ -85,8 +93,10 @@ public final class Share {
 		if (!ClientPlayNetworking.canSend(SharePayload.TYPE)) { note("На сервере нужен плагин OverscreenShare или этот мод"); return; }
 		broadcasting = true;
 		stream++;
+		jpegQ = JPEG_Q_MAX;
 		send(ShareProto.start());
-		note("Показ запущен: тебя могут смотреть (V у зрителей)");
+		audio.start(this::onLocalAudio);
+		note("Показ запущен со звуком: тебя могут смотреть (V у зрителей)");
 	}
 
 	/** Кадр локального захвата. Любой поток (поток захвата); копирует и кодирует в фоне. */
@@ -111,8 +121,14 @@ public final class Share {
 			int dst = y * ow;
 			for (int x = 0; x < ow; x++) argb[dst + x] = pack(rgba, (src + x * step) * 4);
 		}
-		byte[] jpeg = jpeg(argb, ow, oh, JPEG_Q);
-		if (jpeg.length > ShareProto.MAX_FRAME) jpeg = jpeg(argb, ow, oh, 0.35f);
+		byte[] jpeg = jpeg(argb, ow, oh, jpegQ);
+		if (jpeg.length > FRAME_BUDGET) {                                    // кадр жирнее бюджета — плавно меняем качество
+			jpegQ = Math.max(JPEG_Q_MIN, jpegQ * 0.78f);
+			jpeg = jpeg(argb, ow, oh, jpegQ);
+		} else if (jpeg.length < FRAME_BUDGET * 0.55 && jpegQ < JPEG_Q_MAX) {
+			jpegQ = Math.min(JPEG_Q_MAX, jpegQ * 1.18f);
+			jpeg = jpeg(argb, ow, oh, jpegQ);
+		}
 		if (jpeg.length > ShareProto.MAX_FRAME || jpeg.length == 0) return;
 		int id = stream;
 		int total = (jpeg.length + ShareProto.MAX_BYTES - 1) / ShareProto.MAX_BYTES;
@@ -121,6 +137,21 @@ public final class Share {
 			byte[] part = new byte[to - from];
 			System.arraycopy(jpeg, from, part, 0, part.length);
 			if (!send(ShareProto.chunk(id, total, i, part))) return;
+		}
+	}
+
+	// ---------------------------------------------------------------- звук (я хост)
+
+	/** Блок системного звука (поток WASAPI): режем чанками и шлём — relay соберёт и раздаст. */
+	private void onLocalAudio(byte[] block) {
+		if (!broadcasting) return;
+		int id = stream;
+		int total = (block.length + ShareProto.MAX_BYTES - 1) / ShareProto.MAX_BYTES;
+		for (int i = 0; i < total; i++) {
+			int from = i * ShareProto.MAX_BYTES, to = Math.min(block.length, from + ShareProto.MAX_BYTES);
+			byte[] part = new byte[to - from];
+			System.arraycopy(block, from, part, 0, part.length);
+			if (!send(ShareProto.audioChunk(id, total, i, part))) return;
 		}
 	}
 
@@ -159,6 +190,7 @@ public final class Share {
 			send(ShareProto.unwatch(watching));
 			watching = null; watchingName = "";
 			remote.clear();
+			out.stop();
 			note("Просмотр выключен");
 			return;
 		}
@@ -179,13 +211,16 @@ public final class Share {
 			case ShareProto.SHOW -> { showHost = m.who; showName = m.name; note(m.name + " показывает экран · V — смотреть"); }
 			case ShareProto.HIDE -> {
 				if (m.who.equals(showHost)) { showHost = null; showName = ""; }
-				if (m.who.equals(watching)) { watching = null; watchingName = ""; remote.clear(); note("Показ закончился"); }
+				if (m.who.equals(watching)) { watching = null; watchingName = ""; remote.clear(); out.stop(); note("Показ закончился"); }
 			}
 			case ShareProto.FRAME -> {
 				if (m.who.equals(watching) && m.data.length > 0) {
 					byte[] jpeg = m.data;
 					dec.submit(() -> decode(jpeg));
 				}
+			}
+			case ShareProto.AUDIO_MSG -> {
+				if (m.who.equals(watching) && m.data.length > 0) out.play(m.data);
 			}
 			case ShareProto.DENIED -> note("Не получилось смотреть: мест нет или показ уже кончился");
 			default -> { }
@@ -213,7 +248,10 @@ public final class Share {
 
 	/** Текст для HUD-подсказки или null. */
 	public String hint() {
-		if (broadcasting) return "Ты показываешь свой экран";
+		if (broadcasting) {
+			String st = audio.status();
+			return st.isEmpty() ? "Ты показываешь свой экран со звуком" : "Ты показываешь экран (без звука: " + st + ")";
+		}
 		if (note != null && !note.isEmpty() && System.nanoTime() - noteNs < 4_000_000_000L) return note;
 		if (viewing()) return "Смотришь: " + watchingName + " · V — перестать";
 		return null;

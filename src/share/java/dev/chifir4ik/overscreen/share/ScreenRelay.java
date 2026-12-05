@@ -26,6 +26,7 @@ public final class ScreenRelay {
     private final Map<UUID, LinkedHashSet<UUID>> viewers = new HashMap<>(); // показывающий -> смотрящие
     private final Map<UUID, UUID> watchOf = new HashMap<>();               // смотрящий -> чей кадр
     private final Map<UUID, Buf> bufs = new HashMap<>();                   // показывающий -> сборка кадра
+    private final Map<UUID, Buf> audioBufs = new HashMap<>();              // показывающий -> сборка аудио-блока
 
     private static final class Buf {
         int stream = -1, total, have;
@@ -41,6 +42,7 @@ public final class ScreenRelay {
             case ShareProto.START -> startShow(me, from.name());
             case ShareProto.STOP -> endShow(me);
             case ShareProto.CHUNK -> chunk(me, m);
+            case ShareProto.AUDIO -> audioChunk(me, m);
             case ShareProto.WATCH -> watch(me, m.who);
             case ShareProto.UNWATCH -> unwatch(me, m.who);
             default -> { }
@@ -51,6 +53,7 @@ public final class ScreenRelay {
     public synchronized void quit(UUID id) {
         members.remove(id);
         endShow(id);
+        audioBufs.remove(id);
         UUID host = watchOf.remove(id);
         if (host != null) {
             LinkedHashSet<UUID> set = viewers.get(host);
@@ -71,6 +74,7 @@ public final class ScreenRelay {
     private void endShow(UUID host) {
         if (hosts.remove(host) == null) return;
         bufs.remove(host);
+        audioBufs.remove(host);
         LinkedHashSet<UUID> set = viewers.remove(host);
         if (set == null) return;
         byte[] msg = ShareProto.hide(host);
@@ -99,6 +103,27 @@ public final class ScreenRelay {
         System.arraycopy(b.data, 0, frame, 0, filled);
         hosts.put(host, now);
         byte[] out = ShareProto.frame(host, frame);
+        for (UUID v : viewersOf(host)) {
+            Peer p = members.get(v);
+            if (p != null) p.send(out);
+        }
+    }
+
+    /** Аудио-блок: без лимита частоты, собрал — сразу зрителям. */
+    private void audioChunk(UUID host, ShareProto.Msg m) {
+        if (!hosts.containsKey(host)) return;
+        Buf b = audioBufs.get(host);
+        if (b == null || b.stream != m.stream) { b = new Buf(); b.stream = m.stream; b.total = m.total; b.data = new byte[m.total * ShareProto.MAX_BYTES]; b.have = 0; audioBufs.put(host, b); }
+        if (b.total != m.total || m.data.length == 0) { audioBufs.remove(host); return; }
+        System.arraycopy(m.data, 0, b.data, m.index * ShareProto.MAX_BYTES, m.data.length);
+        b.have += m.data.length;
+        if (m.index < m.total - 1) return;
+        audioBufs.remove(host);
+        int filled = m.index * ShareProto.MAX_BYTES + m.data.length;
+        if (filled < 2 || filled > ShareProto.MAX_BYTES) return;
+        byte[] pcm = new byte[filled];
+        System.arraycopy(b.data, 0, pcm, 0, filled);
+        byte[] out = ShareProto.audio(host, pcm);
         for (UUID v : viewersOf(host)) {
             Peer p = members.get(v);
             if (p != null) p.send(out);

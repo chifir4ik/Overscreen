@@ -88,7 +88,7 @@ public final class MainScreen extends BaseScreen {
 			() -> { Config c = Config.get(); c.hudEnabled = !c.hudEnabled; Config.save(); }).bounds(rx - 88, rowR, 88, BAR);
 		rx -= 88 + gap;
 		Widget show = new Widget.Button(() -> Share.get().broadcasting() ? "Показ: вкл" : "Показать всем", false, Share.get()::toggleBroadcast)
-			.hint("«Демка в дискорде» в игре: игроки с модом смогут смотреть твой экран (клавиша V у них).").bounds(rx - 104, rowR, 104, BAR);
+			.hint("«Демка в дискорде» в игре: игроки с модом смогут смотреть твой экран со звуком (клавиша V у них). Звук берётся системный — как в дискорде.").bounds(rx - 104, rowR, 104, BAR);
 		widgets.add(show); widgets.add(hud); widgets.add(world); widgets.add(pin);
 	}
 

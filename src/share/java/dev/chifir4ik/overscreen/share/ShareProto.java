@@ -19,7 +19,7 @@ public final class ShareProto {
     private ShareProto() {}
 
     public static final String CHANNEL = "overscreen:share";
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;
     /** От клиента к серверу: с запасом меньше ванильного лимита 32 КБ. */
     public static final int MAX_BYTES = 30_000;
     /** От сервера к зрителю: один собранный кадр, с запасом меньше лимита 1 МБ. */
@@ -27,13 +27,13 @@ public final class ShareProto {
     public static final int MAX_FRAME = 850_000;
     public static final int MAX_STR = 32;
     public static final int MAX_VIEWERS = 8;
-    /** Не чаще одного кадра в столько миллисекунд от одного показывающего (<= 25 fps). */
-    public static final int MIN_FRAME_MS = 40;
+    /** Не чаще одного кадра в столько миллисекунд от одного показывающего (<= 33 fps). */
+    public static final int MIN_FRAME_MS = 30;
 
     // клиент -> сервер
-    public static final int HELLO = 1, START = 2, CHUNK = 3, STOP = 4, WATCH = 5, UNWATCH = 6;
+    public static final int HELLO = 1, START = 2, CHUNK = 3, STOP = 4, WATCH = 5, UNWATCH = 6, AUDIO = 7;
     // сервер -> клиент
-    public static final int SHOW = 20, HIDE = 21, FRAME = 22, DENIED = 23;
+    public static final int SHOW = 20, HIDE = 21, FRAME = 22, DENIED = 23, AUDIO_MSG = 24;
 
     /** Сообщение: читается только то, что нужно для данного типа. */
     public static final class Msg {
@@ -59,6 +59,16 @@ public final class ShareProto {
         });
     }
 
+    /** Блок PCM 16 бит 48 кГц моно: та же нарезка чанками, что у кадров. */
+    public static byte[] audioChunk(int stream, int total, int index, byte[] part) {
+        return build(AUDIO, out -> {
+            out.writeInt(stream);
+            out.writeShort(total);
+            out.writeShort(index);
+            out.write(part);
+        });
+    }
+
     public static byte[] watch(UUID host) { return withWho(WATCH, host); }
 
     public static byte[] unwatch(UUID host) { return withWho(UNWATCH, host); }
@@ -73,6 +83,10 @@ public final class ShareProto {
         return build(FRAME, out -> { out.writeLong(host.getMostSignificantBits()); out.writeLong(host.getLeastSignificantBits()); out.writeInt(jpeg.length); out.write(jpeg); });
     }
 
+    public static byte[] audio(UUID host, byte[] pcm) {
+        return build(AUDIO_MSG, out -> { out.writeLong(host.getMostSignificantBits()); out.writeLong(host.getLeastSignificantBits()); out.write(pcm); });
+    }
+
     public static byte[] denied() { return raw(DENIED); }
 
     public static Msg read(byte[] data) {
@@ -82,7 +96,7 @@ public final class ShareProto {
             Msg m = new Msg();
             m.type = in.readUnsignedByte();
             switch (m.type) {
-                case CHUNK -> {
+                case CHUNK, AUDIO -> {
                     m.stream = in.readInt();
                     m.total = in.readUnsignedShort();
                     m.index = in.readUnsignedShort();
@@ -99,6 +113,12 @@ public final class ShareProto {
                     int n = in.readInt();
                     if (n < 0 || n > MAX_FRAME || n > in.available()) return null;
                     m.data = new byte[n];
+                    in.readFully(m.data);
+                }
+                case AUDIO_MSG -> {
+                    m.who = uuid(in);
+                    if (in.available() < 1 || in.available() > MAX_BYTES) return null;
+                    m.data = new byte[in.available()];
                     in.readFully(m.data);
                 }
                 case HELLO, START, STOP, DENIED -> { }
