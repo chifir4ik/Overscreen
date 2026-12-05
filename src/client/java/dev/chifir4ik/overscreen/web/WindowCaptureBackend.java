@@ -96,6 +96,16 @@ public final class WindowCaptureBackend {
 		startCapture(pick);
 	}
 
+	/** pid процесса захваченного окна (0 = нет) — для звука «как в дискорде». */
+	public long capturedPid() {
+		if (Mac.IS) return macPid;
+		Pointer hwnd = target;
+		if (hwnd == null) return 0;
+		IntByReference pid = new IntByReference();
+		Win32.User32.I.GetWindowThreadProcessId(hwnd, pid);
+		return pid.getValue() & 0xFFFFFFFFL;
+	}
+
 	private void startCapture(Win w) {
 		stopWorker();
 		target = w.hwnd(); title = w.title(); hasFrame = false; stop = false; touch();

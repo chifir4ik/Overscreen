@@ -51,6 +51,7 @@ public final class Share {
 	private int stream;
 	private final WasapiLoopback audio = new WasapiLoopback();
 	private final AudioOut out = new AudioOut();
+	private final Adpcm.Encoder audioEnc = new Adpcm.Encoder();
 
 	private Share() { }
 
@@ -95,8 +96,15 @@ public final class Share {
 		stream++;
 		jpegQ = JPEG_Q_MAX;
 		send(ShareProto.start());
-		audio.start(this::onLocalAudio);
-		note("Показ запущен со звуком: тебя могут смотреть (V у зрителей)");
+		long pid = BrowserSession.get().backend().capturedPid();
+		if (pid != 0 && System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win")) {
+			audioEnc.predictor = 0;
+			audioEnc.index = 0;
+			audio.start(pid, this::onLocalAudio);
+			note("Показ запущен со звуком окна: тебя могут смотреть (V у зрителей)");
+		} else {
+			note("Показ запущен (без звука: звук только на Windows): тебя могут смотреть (V)");
+		}
 	}
 
 	/** Кадр локального захвата. Любой поток (поток захвата); копирует и кодирует в фоне. */
@@ -142,15 +150,18 @@ public final class Share {
 
 	// ---------------------------------------------------------------- звук (я хост)
 
-	/** Блок системного звука (поток WASAPI): режем чанками и шлём — relay соберёт и раздаст. */
+	/** Блок звука захваченного окна (поток WASAPI): сжимаем ADPCM и шлём — relay раздаст. */
 	private void onLocalAudio(byte[] block) {
 		if (!broadcasting) return;
+		short[] pcm = new short[block.length / 2];
+		for (int i = 0; i < pcm.length; i++) pcm[i] = (short) ((block[i * 2] & 0xFF) | (block[i * 2 + 1] << 8));
+		byte[] packed = audioEnc.encode(pcm, pcm.length);
 		int id = stream;
-		int total = (block.length + ShareProto.MAX_BYTES - 1) / ShareProto.MAX_BYTES;
+		int total = (packed.length + ShareProto.MAX_BYTES - 1) / ShareProto.MAX_BYTES;
 		for (int i = 0; i < total; i++) {
-			int from = i * ShareProto.MAX_BYTES, to = Math.min(block.length, from + ShareProto.MAX_BYTES);
+			int from = i * ShareProto.MAX_BYTES, to = Math.min(packed.length, from + ShareProto.MAX_BYTES);
 			byte[] part = new byte[to - from];
-			System.arraycopy(block, from, part, 0, part.length);
+			System.arraycopy(packed, from, part, 0, part.length);
 			if (!send(ShareProto.audioChunk(id, total, i, part))) return;
 		}
 	}
@@ -220,7 +231,17 @@ public final class Share {
 				}
 			}
 			case ShareProto.AUDIO_MSG -> {
-				if (m.who.equals(watching) && m.data.length > 0) out.play(m.data);
+				if (m.who.equals(watching) && m.data.length > 0) {
+					short[] pcm = Adpcm.decode(m.data);
+					if (pcm != null) {
+						byte[] block = new byte[pcm.length * 2];
+						for (int i = 0; i < pcm.length; i++) {
+							block[i * 2] = (byte) pcm[i];
+							block[i * 2 + 1] = (byte) (pcm[i] >> 8);
+						}
+						out.play(block);
+					}
+				}
 			}
 			case ShareProto.DENIED -> note("Не получилось смотреть: мест нет или показ уже кончился");
 			default -> { }
