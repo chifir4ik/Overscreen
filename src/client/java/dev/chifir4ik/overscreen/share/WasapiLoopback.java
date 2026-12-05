@@ -85,22 +85,22 @@ public final class WasapiLoopback {
 			enumerator = r.getValue();
 			int hrDev = 0;
 			for (int role = 0; role < 3 && device == null; role++) {          // eConsole, eMultimedia, eCommunications
-				hrDev = invoke(enumerator, SLOT_GET_ENDPOINT, enumerator, 0, role, r);
+				hrDev = invoke(enumerator, SLOT_GET_ENDPOINT, 0, role, r);
 				if (hrDev >= 0) device = r.getValue();
 			}
 			if (device == null) device = firstActive(enumerator, r);          // запасной путь: первое активное устройство вывода
 			if (device == null) throw fail("нет устройства вывода (" + Integer.toHexString(hrDev) + ")");
-			if (invoke(device, SLOT_ACTIVATE, device, IID_IAUDIO_CLIENT, CLSCTX_ALL, null, r) < 0) throw fail("WASAPI недоступен");
+			if (invoke(device, SLOT_ACTIVATE, IID_IAUDIO_CLIENT, CLSCTX_ALL, null, r) < 0) throw fail("WASAPI недоступен");
 			client = r.getValue();
 			PointerByReference fr = new PointerByReference();
-			if (invoke(client, SLOT_MIXFORMAT, client, fr) < 0 || fr.getValue() == null) throw fail("нет формата");
+			if (invoke(client, SLOT_MIXFORMAT, fr) < 0 || fr.getValue() == null) throw fail("нет формата");
 			Wfx fmt = new Wfx(fr.getValue());
 			try { Ole.I.CoTaskMemFree(fr.getValue()); } catch (Throwable ignored) { }
 			if (fmt.channels < 1 || fmt.rate <= 0 || fmt.align <= 0) throw fail("странный формат звука");
-			if (invoke(client, SLOT_INIT, client, 0, LOOPBACK, 10_000_000L, 0L, fmt, null) < 0) throw fail("loopback не запустился");
-			if (invoke(client, SLOT_GETSERVICE, client, IID_IAUDIO_CAPTURE_CLIENT, r) < 0 || r.getValue() == null) throw fail("нет capture-клиента");
+			if (invoke(client, SLOT_INIT, 0, LOOPBACK, 10_000_000L, 0L, fmt, null) < 0) throw fail("loopback не запустился");
+			if (invoke(client, SLOT_GETSERVICE, IID_IAUDIO_CAPTURE_CLIENT, r) < 0 || r.getValue() == null) throw fail("нет capture-клиента");
 			capture = r.getValue();
-			if (invoke(client, SLOT_START, client) < 0) throw fail("capture не стартовал");
+			if (invoke(client, SLOT_START) < 0) throw fail("capture не стартовал");
 
 			int step = Math.max(1, Math.round(fmt.rate / (float) RATE));      // почти всегда 1: микс-формат 48 кГц
 			boolean float32 = fmt.tag == 3 || (fmt.tag == -2 && fmt.bits == 32);   // микс Windows — IEEE float 32 бит
@@ -110,12 +110,12 @@ public final class WasapiLoopback {
 				Thread.sleep(8);
 				for (;;) {
 					int[] size = new int[1];
-					if (invoke(capture, SLOT_NEXT_SIZE, capture, size) < 0) throw fail("capture отвалился");
+					if (invoke(capture, SLOT_NEXT_SIZE, size) < 0) throw fail("capture отвалился");
 					if (size[0] == 0) break;
 					PointerByReference data = new PointerByReference();
 					int[] frames = new int[1], flags = new int[1];
 					long[] pos = new long[1], qpc = new long[1];
-					if (invoke(capture, SLOT_GET_BUFFER, capture, data, frames, flags, pos, qpc) < 0) throw fail("capture отвалился");
+					if (invoke(capture, SLOT_GET_BUFFER, data, frames, flags, pos, qpc) < 0) throw fail("capture отвалился");
 					int n = frames[0];
 					if (n > 0 && data.getValue() != null) {
 						if ((flags[0] & 2) != 0) {                              // AUDCLNT_BUFFERFLAGS_SILENT
@@ -140,14 +140,14 @@ public final class WasapiLoopback {
 							}
 						}
 					}
-					invoke(capture, SLOT_RELEASE, capture, n);
+					invoke(capture, SLOT_RELEASE, n);
 					if (filled >= BLOCK_BYTES) {
 						blocks.accept(block.clone());
 						filled = 0;
 					}
 				}
 			}
-			invoke(client, SLOT_STOP, client);
+			invoke(client, SLOT_STOP);
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 		} catch (Throwable e) {
@@ -161,13 +161,13 @@ public final class WasapiLoopback {
 	/** Первое активное устройство вывода из списка (если дефолт взять не удалось). */
 	private static Pointer firstActive(Pointer enumerator, PointerByReference r) {
 		try {
-			if (invoke(enumerator, SLOT_ENUM_ENDPOINTS, enumerator, 0, 1, r) < 0) return null;   // eRender, DEVICE_STATE_ACTIVE
+			if (invoke(enumerator, SLOT_ENUM_ENDPOINTS, 0, 1, r) < 0) return null;   // eRender, DEVICE_STATE_ACTIVE
 			Pointer col = r.getValue();
 			int[] n = new int[1];
-			if (invoke(col, SLOT_COUNT, col, n) < 0) return null;
+			if (invoke(col, SLOT_COUNT, n) < 0) return null;
 			for (int i = 0; i < n[0]; i++) {
 				PointerByReference d = new PointerByReference();
-				if (invoke(col, SLOT_ITEM, col, i, d) >= 0 && d.getValue() != null) return d.getValue();
+				if (invoke(col, SLOT_ITEM, i, d) >= 0 && d.getValue() != null) return d.getValue();
 			}
 		} catch (Throwable ignored) { }
 		return null;
