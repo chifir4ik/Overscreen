@@ -108,5 +108,16 @@
         "loader": "fabric",
         "name": "fabric-26.2",
         "range": ">=26.2- <26.3-"
+    },
+    {
+        "mc": "26.1.2",
+        "label": "26.1",
+        "gen": "g261",
+        "java": 25,
+        "remap": false,
+        "fapi": "0.155.4+26.1.2",
+        "loader": "fabric",
+        "name": "fabric-26.1",
+        "range": ">=26.1- <26.2-"
     }
 ]

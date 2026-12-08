@@ -1,0 +1,11 @@
+plugins {
+    id 'net.fabricmc.fabric-loom'
+}
+
+apply from: "$rootDir/gradle/common.gradle"
+apply from: "$rootDir/gradle/fabric.gradle"
+
+// POM lwjgl-freetype в Mojang-мавене ломает резолв зависимостей: сама нативка модом не используется.
+configurations.named('compileClasspath') {
+    exclude group: 'org.lwjgl', module: 'lwjgl-freetype'
+}
