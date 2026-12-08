@@ -53,18 +53,26 @@ public final class CameraPos {
         try {
             if (!partialResolved) {
                 partialResolved = true;
-                Object dt = Minecraft.class.getMethod("getDeltaTracker").invoke(Minecraft.getInstance());
-                for (Method m : dt.getClass().getMethods()) {
-                    if (m.getName().equals("getGameTimeDeltaPartialTick") && m.getParameterCount() == 1) {
-                        m.setAccessible(true);
-                        partialMethod = m;
-                        tracker = dt;
-                        break;
+                try {
+                    Object dt = Minecraft.class.getMethod("getDeltaTracker").invoke(Minecraft.getInstance());
+                    for (Method m : dt.getClass().getMethods()) {
+                        if (m.getName().equals("getGameTimeDeltaPartialTick") && m.getParameterCount() == 1) {
+                            m.setAccessible(true);
+                            partialMethod = m;
+                            tracker = dt;
+                            break;
+                        }
                     }
+                } catch (Throwable ignored) {
+                }
+                if (partialMethod == null) {
+                    try { partialMethod = Minecraft.class.getMethod("getPartialTick"); } catch (Throwable ignored) { }
                 }
             }
             if (partialMethod != null) {
-                float f = ((Number) partialMethod.invoke(tracker, false)).floatValue();
+                float f = partialMethod.getParameterCount() == 0
+                        ? ((Number) partialMethod.invoke(Minecraft.getInstance())).floatValue()
+                        : ((Number) partialMethod.invoke(tracker, false)).floatValue();
                 if (f >= 0f && f <= 1.001f) return f;
             }
         } catch (Throwable ignored) {
