@@ -14,7 +14,8 @@ import java.util.ArrayDeque;
  */
 public final class AudioOut {
 	private static final AudioFormat FMT = new AudioFormat(48_000f, 16, 1, true, false);
-	private static final int PRIME_BLOCKS = 4, MAX_BLOCKS = 50, STARVE_MS = 1500;
+	/** Копим 160 мс перед стартом; больше 480 мс в очереди не держим — старое выбрасываем, задержка не растёт. */
+	private static final int PRIME_BLOCKS = 4, MAX_BLOCKS = 12, STARVE_MS = 1200;
 
 	private final ArrayDeque<byte[]> queue = new ArrayDeque<>();
 	private SourceDataLine line;
@@ -26,7 +27,7 @@ public final class AudioOut {
 	public synchronized void play(byte[] block) {
 		if (block == null || block.length == 0) return;
 		closed = false;
-		if (queue.size() >= MAX_BLOCKS) queue.poll();                       // не догоняем — выбрасываем старое
+		while (queue.size() >= MAX_BLOCKS) queue.poll();                    // burst/лаг сети: старое долой, не отстаём
 		queue.add(block);
 		lastArrived = System.currentTimeMillis();
 		if (worker == null || !worker.isAlive()) {
@@ -54,7 +55,7 @@ public final class AudioOut {
 				synchronized (this) {
 					while (queue.size() < PRIME_BLOCKS && !closed && System.currentTimeMillis() - lastArrived < STARVE_MS) wait(200);
 					if (closed) break;
-					if (queue.isEmpty()) {                                   // звук кончился — сбрасываем линию, копим заново
+					if (queue.size() < PRIME_BLOCKS) {                       // пусто после лага — линия в сброс, копим заново
 						SourceDataLine l = line;
 						if (l != null) { l.stop(); l.flush(); }
 						line = null;

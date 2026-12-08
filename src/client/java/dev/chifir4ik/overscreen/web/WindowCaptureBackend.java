@@ -96,6 +96,30 @@ public final class WindowCaptureBackend {
 		startCapture(pick);
 	}
 
+	/** Тот же самый сайт/браузер открыли заново? Ищем окно по процессу или заголовку. */
+	private Pointer reacquire() {
+		try {
+			Win best = null; int bestScore = 0;
+			for (Win w : listWindows()) {
+				int score = 0;
+				if (targetPid != 0 && pidOf(w.hwnd()) == targetPid) score += 4;
+				if (w.title().equals(title)) score += 3;
+				if (score > bestScore) { bestScore = score; best = w; }
+			}
+			return bestScore >= 3 ? best.hwnd() : null;
+		} catch (Throwable t) {
+			return null;
+		}
+	}
+
+	private long pidOf(Pointer hwnd) {
+		IntByReference pid = new IntByReference();
+		Win32.User32.I.GetWindowThreadProcessId(hwnd, pid);
+		return pid.getValue() & 0xFFFFFFFFL;
+	}
+
+	private void notePid() { Pointer h = target; targetPid = h == null ? 0 : pidOf(h); }
+
 	/** pid процесса захваченного окна (0 = нет) — для звука «как в дискорде». */
 	public long capturedPid() {
 		if (Mac.IS) return macPid;
@@ -109,6 +133,7 @@ public final class WindowCaptureBackend {
 	private void startCapture(Win w) {
 		stopWorker();
 		target = w.hwnd(); title = w.title(); hasFrame = false; stop = false; touch();
+		if (!Mac.IS) notePid();
 		status = "Захват: " + shorten(w.title());
 		if (Mac.IS) {
 			Mac.Info i = Mac.info(macId());
@@ -165,7 +190,12 @@ public final class WindowCaptureBackend {
 				long t0 = System.nanoTime();
 				if (t0 - usedNs > 1_500_000_000L) { Thread.sleep(100); continue; }
 				if (clicking) { Thread.sleep(20); continue; }   // nothing shows the picture: do not burn CPU
-				if (!u.IsWindow(hwnd)) { status = "Окно закрыто"; hasFrame = false; Thread.sleep(300); continue; }
+				if (!u.IsWindow(hwnd)) {
+					status = "Окно закрыто, ищу его заново..."; hasFrame = false; Thread.sleep(700);
+					Pointer again = reacquire();
+					if (again != null) { hwnd = again; target = again; notePid(); status = "Снова захвачено: " + shorten(title); }
+					continue;
+				}
 				if (u.IsIconic(hwnd)) { status = "Окно свёрнуто: разверни его (можно под Minecraft)"; Thread.sleep(250); continue; }
 
 				int[] wr = new int[4], cr = new int[4], pt = {0, 0};
@@ -243,6 +273,7 @@ public final class WindowCaptureBackend {
 	// ---------------------------------------------------------------- macOS capture loop
 
 	private volatile int macPid;
+	private volatile long targetPid;
 	private int macId() { Pointer t = target; return t == null ? 0 : (int) Pointer.nativeValue(t); }
 
 	private void runMac() {

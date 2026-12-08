@@ -47,6 +47,7 @@ public final class Share {
 	private volatile String note = "";                // короткая подсказка (в HUD на пару секунд)
 	private volatile long noteNs;
 	private volatile long lastFrameNs;
+	private volatile long audioPid;
 	private volatile float jpegQ = JPEG_Q_MAX;
 	private int stream;
 	private final WasapiLoopback audio = new WasapiLoopback();
@@ -96,7 +97,8 @@ public final class Share {
 		stream++;
 		jpegQ = JPEG_Q_MAX;
 		send(ShareProto.start());
-		long pid = BrowserSession.get().backend().capturedPid();
+		audioPid = BrowserSession.get().backend().capturedPid();
+		long pid = audioPid;
 		if (pid != 0 && System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win")) {
 			audioEnc.predictor = 0;
 			audioEnc.index = 0;
@@ -112,6 +114,13 @@ public final class Share {
 		long now = System.nanoTime();
 		if (!broadcasting || now - lastFrameNs < 1_000_000_000L / SHARE_FPS || !encBusy.compareAndSet(false, true)) return;
 		lastFrameNs = now;
+		long pid = BrowserSession.get().backend().capturedPid();          // окно переподхватили? звук — за новым процессом
+		if (pid != 0 && pid != audioPid && System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win")) {
+			audioPid = pid;
+			audioEnc.predictor = 0;
+			audioEnc.index = 0;
+			audio.start(pid, this::onLocalAudio);
+		}
 		byte[] copy = new byte[rgba.length];
 		System.arraycopy(rgba, 0, copy, 0, rgba.length);
 		enc.submit(() -> {

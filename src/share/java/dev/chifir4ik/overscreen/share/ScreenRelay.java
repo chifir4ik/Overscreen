@@ -31,6 +31,7 @@ public final class ScreenRelay {
     private static final class Buf {
         int stream = -1, total, have;
         byte[] data;
+        long started;
     }
 
     public synchronized void receive(Peer from, byte[] data) {
@@ -88,7 +89,9 @@ public final class ScreenRelay {
     private void chunk(UUID host, ShareProto.Msg m) {
         if (!hosts.containsKey(host)) return;
         Buf b = bufs.get(host);
-        if (b == null || b.stream != m.stream) { b = new Buf(); b.stream = m.stream; b.total = m.total; b.data = new byte[m.total * ShareProto.MAX_BYTES]; b.have = 0; bufs.put(host, b); }
+        if (b == null || b.stream != m.stream || m.index == 0 || System.currentTimeMillis() - b.started > 1000) {
+            b = new Buf(); b.stream = m.stream; b.total = m.total; b.data = new byte[m.total * ShareProto.MAX_BYTES]; b.have = 0; b.started = System.currentTimeMillis(); bufs.put(host, b);
+        }
         if (b.total != m.total || m.data.length == 0) { bufs.remove(host); return; }
         System.arraycopy(m.data, 0, b.data, m.index * ShareProto.MAX_BYTES, m.data.length);
         b.have += m.data.length;
@@ -113,7 +116,9 @@ public final class ScreenRelay {
     private void audioChunk(UUID host, ShareProto.Msg m) {
         if (!hosts.containsKey(host)) return;
         Buf b = audioBufs.get(host);
-        if (b == null || b.stream != m.stream) { b = new Buf(); b.stream = m.stream; b.total = m.total; b.data = new byte[m.total * ShareProto.MAX_BYTES]; b.have = 0; audioBufs.put(host, b); }
+        if (b == null || b.stream != m.stream || m.index == 0 || System.currentTimeMillis() - b.started > 1000) {
+            b = new Buf(); b.stream = m.stream; b.total = m.total; b.data = new byte[m.total * ShareProto.MAX_BYTES]; b.have = 0; b.started = System.currentTimeMillis(); audioBufs.put(host, b);
+        }
         if (b.total != m.total || m.data.length == 0) { audioBufs.remove(host); return; }
         System.arraycopy(m.data, 0, b.data, m.index * ShareProto.MAX_BYTES, m.data.length);
         b.have += m.data.length;
