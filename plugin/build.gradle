@@ -22,7 +22,7 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 // Протокол и логика пересылки общие с модом: берутся из его исходников, чтобы не разъехались.
-sourceSets.main.java.srcDir '../src/share/java'
+sourceSets.main.java.srcDir '../mod/src/share/java'
 
 processResources {
     inputs.property 'version', version

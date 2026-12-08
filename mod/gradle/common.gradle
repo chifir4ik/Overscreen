@@ -1,0 +1,48 @@
+// Общая настройка цели: исходники, Java, имя файла. Параметры цели лежат в targets.json.
+apply plugin: 'java'
+
+def t = new groovy.json.JsonSlurper().parse(rootProject.file('targets.json')).find { it.name == project.name }
+ext.target = t
+
+group = 'dev.chifir4ik'
+version = "${mod_version}-mc${t.label}-${t.loader}"
+base.archivesName = 'overscreen'
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(t.java)
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = t.java
+}
+
+sourceSets.main {
+    java.srcDirs = [
+        'src/common/java',
+        'src/share/java',
+        "src/compat/${t.gen}/java",
+        "src/fabric/${t.gen}/java",
+    ].collect { rootProject.file(it) }
+    resources.srcDirs = [
+        'src/common/resources',
+        'src/fabric/resources',
+    ].collect { rootProject.file(it) }
+}
+
+tasks.named('jar') {
+    from(rootProject.file('LICENSE'))
+}
+
+// Готовый jar копируется в dist/ рядом с остальными версиями.
+ext.registerDist = { Object jarTask ->
+    def copy = tasks.register('copyToDist', Copy) {
+        from(jarTask)
+        into rootProject.layout.projectDirectory.dir('dist')
+    }
+    tasks.named('build') { finalizedBy copy }
+}
