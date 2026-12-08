@@ -3,7 +3,6 @@ package dev.chifir4ik.overscreen.share;
 import dev.chifir4ik.overscreen.play.VideoSurface;
 import dev.chifir4ik.overscreen.web.BrowserSession;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
@@ -58,7 +57,8 @@ public final class Share {
 
 	/** Регистрирует сеть и сбрасывает состояние при входе в мир. */
 	public void init() {
-		ClientPlayNetworking.registerGlobalReceiver(SharePayload.TYPE, (payload, ctx) -> receive(payload.data()));
+		Net.init();
+		Net.onServerMessage(this::receive);
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> reset());
 	}
 
@@ -75,7 +75,7 @@ public final class Share {
 		remote.clear();
 		audio.stop();
 		out.stop();
-		if (ClientPlayNetworking.canSend(SharePayload.TYPE)) send(ShareProto.hello());
+		if (Net.canSend()) send(ShareProto.hello());
 	}
 
 	// ---------------------------------------------------------------- показ (я хост)
@@ -92,7 +92,7 @@ public final class Share {
 		}
 		BrowserSession s = BrowserSession.get();
 		if (!s.isOpen()) { note("Сначала захвати окно («Захват окна»)"); return; }
-		if (!ClientPlayNetworking.canSend(SharePayload.TYPE)) { note("На сервере нужен плагин OverscreenShare или этот мод"); return; }
+		if (!Net.canSend()) { note("На сервере нужен плагин OverscreenShare или этот мод"); return; }
 		broadcasting = true;
 		stream++;
 		jpegQ = JPEG_Q_MAX;
@@ -289,8 +289,8 @@ public final class Share {
 
 	private static boolean send(byte[] data) {
 		try {
-			if (data.length == 0 || !ClientPlayNetworking.canSend(SharePayload.TYPE)) return false;
-			ClientPlayNetworking.send(new SharePayload(data));
+			if (data.length == 0 || !Net.canSend()) return false;
+			Net.send(data);
 			return true;
 		} catch (Throwable t) {
 			return false;

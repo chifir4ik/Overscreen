@@ -45,9 +45,16 @@ public abstract class BaseScreen extends Screen {
 	@Override public boolean mouseDragged(MouseButtonEvent e, double dx, double dy) { mouseDrag(e.x(), e.y(), btn(e.button())); return true; }
 	@Override public void mouseMoved(double x, double y) { mouseHover(x, y); }
 	@Override public boolean mouseScrolled(double x, double y, double sx, double sy) { scrolled(x, y, sy); return true; }
-	@Override public boolean keyPressed(KeyEvent e) { lastKey = new KEvt(e.key(), e.modifiers()); rawKey = e; return keyDown(e.key(), e.modifiers()) || super.keyPressed(e); }
-	@Override public boolean keyReleased(KeyEvent e) { lastKey = new KEvt(e.key(), e.modifiers()); rawKey = e; keyUp(e.key(), e.modifiers()); return true; }
+	@Override public boolean keyPressed(KeyEvent e) { lastKey = new KEvt(e.key(), e.key(), e.key(), e.modifiers()); rawKey = e; return keyDown(e.key(), e.modifiers()) || super.keyPressed(e); }
+	@Override public boolean keyReleased(KeyEvent e) { lastKey = new KEvt(e.key(), e.key(), e.key(), e.modifiers()); rawKey = e; keyUp(e.key(), e.modifiers()); return true; }
 	@Override public boolean charTyped(CharacterEvent e) { lastChar = new CEvt(e.codepoint()); charTyped(e.codepoint()); return true; }
+
+	/** Все клавиши движения отпускаются (экран закрыли / ушли в режим ввода текста). */
+	protected void releaseMoves() { Moves.releaseAll(); }
+
+	/** Клавиши движения отдаются игре вручную, пока открыт экран управления миром. В 26.x совпадение проверяет сам KeyEvent. */
+	protected boolean feedMoves(KEvt e, boolean down) { return rawKey != null && Moves.feed(rawKey, down); }
+	protected boolean matchesPlayPause(KEvt e) { return rawKey != null && Keys.PLAY_PAUSE.matches(rawKey); }
 
 	/** Minecraft 26.x numbers mouse buttons like SDL (1 left, 2 middle, 3 right). The mod uses 0 left, 1 right, 2 middle; anything unknown counts as left. */
 	private static int btn(int b) { return b == 3 ? 1 : b == 2 ? 2 : 0; }

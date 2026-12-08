@@ -1,13 +1,12 @@
 package dev.chifir4ik.overscreen.ui;
 
+import dev.chifir4ik.overscreen.compat.Sdl;
 import dev.chifir4ik.overscreen.compat.BaseScreen;
 import dev.chifir4ik.overscreen.compat.Gfx;
 import dev.chifir4ik.overscreen.compat.Keys;
-import dev.chifir4ik.overscreen.compat.Moves;
 import dev.chifir4ik.overscreen.hud.WorldPlayer;
 import dev.chifir4ik.overscreen.web.BrowserSession;
 import net.minecraft.client.Minecraft;
-import org.lwjgl.sdl.SDLScancode;
 
 /**
  * Control the screen floating in the world with the mouse cursor. The world keeps rendering behind this transparent screen
@@ -29,8 +28,8 @@ public final class WorldControlScreen extends BaseScreen {
 
 	// ---- walking: the movement keys are fed to the game by hand, because an open screen normally releases them
 
-	private boolean moveKey(boolean pressed) { return Moves.feed(rawKey, pressed); }
-	private static void releaseMove() { Moves.releaseAll(); }
+	private boolean moveKey(boolean pressed) { return feedMoves(lastKey, pressed); }
+	private void releaseMove() { releaseMoves(); }
 
 	@Override protected void init() { WorldPlayer.setFrozen(true); }
 
@@ -82,17 +81,17 @@ public final class WorldControlScreen extends BaseScreen {
 	}
 
 	@Override protected boolean keyDown(int key, int mods) {
-		if (key == SDLScancode.SDL_SCANCODE_TAB) { typing = !typing; releaseMove(); return true; }
+		if (key == Sdl.TAB) { typing = !typing; releaseMove(); return true; }
 		if (!typing) {
 			if (moveKey(true)) return true;
-			if (Keys.PLAY_PAUSE.matches(rawKey)) { session.playPause(); return true; }
+			if (matchesPlayPause(lastKey)) { session.playPause(); return true; }
 		}
-		if (session.isOpen() && key != SDLScancode.SDL_SCANCODE_ESCAPE) { session.key(lastKey, true); return true; }
+		if (session.isOpen() && key != Sdl.ESCAPE) { session.key(lastKey, true); return true; }
 		return false;   // Esc closes the screen
 	}
 	@Override protected void keyUp(int key, int mods) {
 		if (!typing && moveKey(false)) return;
-		if (session.isOpen() && key != SDLScancode.SDL_SCANCODE_ESCAPE) session.key(lastKey, false);
+		if (session.isOpen() && key != Sdl.ESCAPE) session.key(lastKey, false);
 	}
 	@Override protected void charTyped(int cp) { if (typing && session.isOpen()) session.typed(lastChar); }
 }

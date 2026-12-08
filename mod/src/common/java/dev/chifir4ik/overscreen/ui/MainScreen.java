@@ -1,5 +1,6 @@
 package dev.chifir4ik.overscreen.ui;
 
+import dev.chifir4ik.overscreen.compat.Sdl;
 import dev.chifir4ik.overscreen.compat.BaseScreen;
 import dev.chifir4ik.overscreen.compat.Ui;
 import dev.chifir4ik.overscreen.compat.Gfx;
@@ -9,7 +10,6 @@ import dev.chifir4ik.overscreen.share.Share;
 import dev.chifir4ik.overscreen.web.BrowserSession;
 import dev.chifir4ik.overscreen.web.Mac;
 import dev.chifir4ik.overscreen.web.WindowCaptureBackend;
-import org.lwjgl.sdl.SDLScancode;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -234,15 +234,15 @@ public final class MainScreen extends BaseScreen {
 	}
 
 	@Override protected boolean keyDown(int key, int mods) {
-		if (key == SDLScancode.SDL_SCANCODE_LCTRL || key == SDLScancode.SDL_SCANCODE_RCTRL) ctrl = true;
-		if (key == SDLScancode.SDL_SCANCODE_F11) { if (session.isOpen()) setFull(!full); return true; }
-		if (full && key == SDLScancode.SDL_SCANCODE_ESCAPE) { full = false; return true; }   // Esc leaves full screen first
-		if (session.isOpen() && key != SDLScancode.SDL_SCANCODE_ESCAPE) { session.key(lastKey, true); return true; }
+		if (key == Sdl.LCTRL || key == Sdl.RCTRL) ctrl = true;
+		if (key == Sdl.F11) { if (session.isOpen()) setFull(!full); return true; }
+		if (full && key == Sdl.ESCAPE) { full = false; return true; }   // Esc leaves full screen first
+		if (session.isOpen() && key != Sdl.ESCAPE) { session.key(lastKey, true); return true; }
 		return false;   // Esc closes the screen
 	}
 	@Override protected void keyUp(int key, int mods) {
-		if (key == SDLScancode.SDL_SCANCODE_LCTRL || key == SDLScancode.SDL_SCANCODE_RCTRL) ctrl = false;
-		if (session.isOpen() && key != SDLScancode.SDL_SCANCODE_ESCAPE && key != SDLScancode.SDL_SCANCODE_F11) session.key(lastKey, false);
+		if (key == Sdl.LCTRL || key == Sdl.RCTRL) ctrl = false;
+		if (session.isOpen() && key != Sdl.ESCAPE && key != Sdl.F11) session.key(lastKey, false);
 	}
 	@Override protected void charTyped(int cp) { if (session.isOpen()) session.typed(lastChar); }
 }

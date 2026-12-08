@@ -9,5 +9,93 @@
         "loader": "fabric",
         "name": "fabric-26.3",
         "range": ">=26.3- <26.4-"
+    },
+    {
+        "mc": "1.21.1",
+        "label": "1.21.1",
+        "gen": "g1211",
+        "java": 21,
+        "remap": true,
+        "fapi": "0.116.17+1.21.1",
+        "loader": "fabric",
+        "name": "fabric-1.21.1",
+        "range": "1.21.1"
+    },
+    {
+        "mc": "1.21.4",
+        "label": "1.21.4",
+        "gen": "g1214",
+        "java": 21,
+        "remap": true,
+        "fapi": "0.119.4+1.21.4",
+        "loader": "fabric",
+        "name": "fabric-1.21.4",
+        "range": "1.21.4"
+    },
+    {
+        "mc": "1.21.5",
+        "label": "1.21.5",
+        "gen": "g1215",
+        "java": 21,
+        "remap": true,
+        "fapi": "0.128.2+1.21.5",
+        "loader": "fabric",
+        "name": "fabric-1.21.5",
+        "range": "1.21.5"
+    },
+    {
+        "mc": "1.21.8",
+        "label": "1.21.8",
+        "gen": "g1218",
+        "java": 21,
+        "remap": true,
+        "fapi": "0.136.1+1.21.8",
+        "loader": "fabric",
+        "name": "fabric-1.21.8",
+        "range": "1.21.8"
+    },
+    {
+        "mc": "1.21.10",
+        "label": "1.21.10",
+        "gen": "g12110",
+        "java": 21,
+        "remap": true,
+        "fapi": "0.138.4+1.21.10",
+        "loader": "fabric",
+        "name": "fabric-1.21.10",
+        "range": "1.21.10"
+    },
+    {
+        "mc": "1.21.11",
+        "label": "1.21.11",
+        "gen": "g12111",
+        "java": 21,
+        "remap": true,
+        "fapi": "0.141.6+1.21.11",
+        "loader": "fabric",
+        "name": "fabric-1.21.11",
+        "range": "1.21.11"
+    },
+    {
+        "mc": "1.20.1",
+        "label": "1.20.1",
+        "gen": "g1201",
+        "java": 17,
+        "remap": true,
+        "fapi": "0.92.13+1.20.1",
+        "loader": "fabric",
+        "name": "fabric-1.20.1",
+        "range": "1.20.1"
+    },
+    {
+        "mc": "1.20.4",
+        "label": "1.20.4",
+        "gen": "g1204",
+        "java": 17,
+        "remap": true,
+        "fapi": "0.97.3+1.20.4",
+        "loader": "fabric",
+        "name": "fabric-1.20.4",
+        "range": "1.20.4"
     }
 ]

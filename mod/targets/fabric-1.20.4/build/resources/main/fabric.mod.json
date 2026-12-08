@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "overscreen",
+  "version": "0.4.0",
+  "name": "Overscreen",
+  "description": "Shows your open browser window inside Minecraft: in a window, on the HUD, or as a screen floating in the world. Developer: chifir4ik. The developer is not responsible for what users display through the mod or for anything that happens there. / Разработчик: chifir4ik. Разработчик не несёт ответственности за то, что пользователи выводят через мод, и за всё, что при этом происходит.",
+  "authors": [
+    "chifir4ik"
+  ],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.chifir4ik.overscreen.OverscreenServer"
+    ],
+    "client": [
+      "dev.chifir4ik.overscreen.OverscreenClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": "*",
+    "fabric-api": "*",
+    "minecraft": "1.20.4",
+    "java": ">=17"
+  }
+}

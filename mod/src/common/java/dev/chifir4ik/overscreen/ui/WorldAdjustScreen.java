@@ -1,5 +1,6 @@
 package dev.chifir4ik.overscreen.ui;
 
+import dev.chifir4ik.overscreen.compat.Sdl;
 import dev.chifir4ik.overscreen.compat.BaseScreen;
 import dev.chifir4ik.overscreen.compat.Gfx;
 import dev.chifir4ik.overscreen.config.Config;
@@ -7,7 +8,6 @@ import dev.chifir4ik.overscreen.hud.WorldPlayer;
 import dev.chifir4ik.overscreen.compat.BaseScreen;
 import dev.chifir4ik.overscreen.compat.Ui;
 import dev.chifir4ik.overscreen.web.BrowserSession;
-import org.lwjgl.sdl.SDLScancode;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -106,15 +106,15 @@ public final class WorldAdjustScreen extends BaseScreen {
 	}
 
 	@Override protected boolean keyDown(int key, int mods) {
-		if (key == SDLScancode.SDL_SCANCODE_LSHIFT || key == SDLScancode.SDL_SCANCODE_RSHIFT) shift = true;
-		if (key == SDLScancode.SDL_SCANCODE_LCTRL || key == SDLScancode.SDL_SCANCODE_RCTRL) ctrl = true;
-		if (key == SDLScancode.SDL_SCANCODE_R) { Config c = Config.get(); c.resetWorldPose(); Config.save(); return true; }
-		if (key == SDLScancode.SDL_SCANCODE_RETURN) { onClose(); return true; }
+		if (key == Sdl.LSHIFT || key == Sdl.RSHIFT) shift = true;
+		if (key == Sdl.LCTRL || key == Sdl.RCTRL) ctrl = true;
+		if (key == Sdl.R) { Config c = Config.get(); c.resetWorldPose(); Config.save(); return true; }
+		if (key == Sdl.RETURN) { onClose(); return true; }
 		return false;   // Esc closes the screen
 	}
 
 	@Override protected void keyUp(int key, int mods) {
-		if (key == SDLScancode.SDL_SCANCODE_LSHIFT || key == SDLScancode.SDL_SCANCODE_RSHIFT) shift = false;
-		if (key == SDLScancode.SDL_SCANCODE_LCTRL || key == SDLScancode.SDL_SCANCODE_RCTRL) ctrl = false;
+		if (key == Sdl.LSHIFT || key == Sdl.RSHIFT) shift = false;
+		if (key == Sdl.LCTRL || key == Sdl.RCTRL) ctrl = false;
 	}
 }
